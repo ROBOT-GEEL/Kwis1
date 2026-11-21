@@ -9,7 +9,6 @@ $(document).ready(function () {
         show_easy_numpad();
         
         try {
-            socket.emit("robot-stop-for-x-time", { time: 8000 });
             socket.emit("robot-login-open");
             Quiz.abortByScreenChange("Adminpaneel aangeklikt");
         } catch (error) {
