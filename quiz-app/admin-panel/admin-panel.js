@@ -62,6 +62,17 @@ async function toggleRobotPower() {
     
     if (robotActive === null || btn.disabled) return;
 
+    if (!robotActive) {
+        if (!socket.connected) {
+            alert("Er is geen verbinding met de Pi-server, probeer het opnieuw.");
+            return;
+        }
+        btn.disabled = true;
+        socket.emit("robot-activeButtonToggled", true);
+        window.backToQuiz();
+        return;
+    }
+
     if (robotActive) {
         const confirmShutdown = confirm("Weet je zeker dat je Hugoo wilt uitschakelen? Hij zal de huidige taken afbreken en naar het laadstation rijden.");
         if (!confirmShutdown) return; 

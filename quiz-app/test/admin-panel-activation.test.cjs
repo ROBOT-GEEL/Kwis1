@@ -12,6 +12,7 @@ function loadPanel() {
     const timers = new Map();
     const alerts = [];
     const socket = {
+        connected: true,
         on(name, handler) {
             listeners.set(name, [...(listeners.get(name) || []), handler]);
         },
@@ -70,46 +71,70 @@ function loadPanel() {
         vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
     }
     return {
-        context, emitted, location, storage, timers, alerts,
+        context, emitted, location, storage, timers, alerts, socket,
         publish(name, data) {
             for (const handler of [...(listeners.get(name) || [])]) handler(data);
         },
     };
 }
 
-for (const previous of [false, true]) {
-    test(`status change from ${previous} closes admin before redirect`, async () => {
+test("activation closes admin immediately without waiting for robot status", async () => {
         const panel = loadPanel();
         panel.publish("connect");
         assert.deepEqual(panel.emitted[0].slice(0, 2), ["admin-panel-open", "test-token"]);
-        panel.publish("robot-isActive", previous);
+        panel.publish("robot-isActive", false);
         const toggle = panel.context.toggleRobotPower();
-        assert.deepEqual(panel.emitted.at(-1), ["robot-activeButtonToggled", !previous]);
-        panel.publish("robot-isActive", !previous);
+        assert.deepEqual(panel.emitted.at(-2), ["robot-activeButtonToggled", true]);
+        const close = panel.emitted.at(-1);
+        assert.equal(close[0], "admin-panel-closed");
+        assert.equal(close[1], "test-token");
+        panel.publish("robot-isActive", false);
         await toggle;
 
-        const close = panel.emitted.find(([event]) => event === "admin-panel-closed");
-        assert.equal(close[1], "test-token");
         assert.equal(panel.location.href, "admin-panel/");
         close[2]();
         assert.equal(panel.location.href, "../");
         assert.equal(panel.storage.has("adminToken"), false);
-    });
-}
+});
 
-test("unchanged status keeps the admin panel open", async () => {
+test("activation without server connection leaves the admin panel open", async () => {
     const panel = loadPanel();
     panel.publish("robot-isActive", false);
+    panel.socket.connected = false;
+    await panel.context.toggleRobotPower();
+    assert.equal(panel.alerts.length, 1);
+    assert.equal(panel.emitted.some(([event]) => event === "robot-activeButtonToggled"), false);
+    assert.equal(panel.emitted.some(([event]) => event === "admin-panel-closed"), false);
+    assert.equal(panel.location.href, "admin-panel/");
+});
+
+test("deactivation closes admin after confirmation", async () => {
+    const panel = loadPanel();
+    panel.publish("robot-isActive", true);
     const toggle = panel.context.toggleRobotPower();
+    assert.deepEqual(panel.emitted.at(-1), ["robot-activeButtonToggled", false]);
+    assert.equal(panel.emitted.some(([event]) => event === "admin-panel-closed"), false);
     panel.publish("robot-isActive", false);
+    await toggle;
+    const close = panel.emitted.at(-1);
+    assert.equal(close[0], "admin-panel-closed");
+    close[2]();
+    assert.equal(panel.location.href, "../");
+});
+
+test("unchanged deactivation status keeps the admin panel open", async () => {
+    const panel = loadPanel();
+    panel.publish("robot-isActive", true);
+    const toggle = panel.context.toggleRobotPower();
+    panel.publish("robot-isActive", true);
     await toggle;
     assert.equal(panel.emitted.some(([event]) => event === "admin-panel-closed"), false);
     assert.equal(panel.location.href, "admin-panel/");
 });
 
-test("timeout keeps the admin panel open", async () => {
+test("deactivation timeout keeps the admin panel open", async () => {
     const panel = loadPanel();
-    panel.publish("robot-isActive", false);
+    panel.publish("robot-isActive", true);
     const toggle = panel.context.toggleRobotPower();
     const timeout = [...panel.timers.values()].find((timer) => timer.delay === 5000);
     timeout.callback();

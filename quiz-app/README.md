@@ -455,6 +455,10 @@ Or run with Node.js directly:
 node server.js
 ```
 
+When activating the robot in the admin panel, the activation request is sent
+and the panel closes without waiting for localization confirmation. If
+localization fails, the robot remains inactive.
+
 ### Running as a Service (Systemd)
 
 To run the application as a system service that starts on boot:
