@@ -4,96 +4,117 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const sourcePath = path.join(__dirname, "..", "admin-panel", "admin-panel.js");
-
-function createElement() {
-    return {
-        classList: {
-            add() {},
-            remove() {},
-        },
-        className: "",
-        disabled: false,
-        textContent: "",
-    };
-}
-
-function loadAdminPanel() {
+function loadPanel() {
     const listeners = new Map();
-    const elements = new Map();
     const emitted = [];
-    let closeCount = 0;
+    const elements = new Map();
+    const storage = new Map([["adminToken", "test-token"]]);
+    const timers = new Map();
+    const alerts = [];
     const socket = {
-        emit: (name, data) => emitted.push([name, data]),
-        off: (name, handler) => {
-            listeners.set(
-                name,
-                (listeners.get(name) || []).filter((listener) => listener !== handler),
-            );
+        on(name, handler) {
+            listeners.set(name, [...(listeners.get(name) || []), handler]);
         },
-        on: (name, handler) => {
-            const handlers = listeners.get(name) || [];
-            handlers.push(handler);
-            listeners.set(name, handlers);
+        once(name, handler) {
+            const wrapper = (data) => {
+                socket.off(name, wrapper);
+                handler(data);
+            };
+            wrapper.original = handler;
+            socket.on(name, wrapper);
         },
+        off(name, handler) {
+            listeners.set(name, (listeners.get(name) || []).filter(
+                (item) => item !== handler && item.original !== handler,
+            ));
+        },
+        emit(...args) { emitted.push(args); },
     };
+    const location = { href: "admin-panel/" };
     const context = {
-        alert() {},
-        confirm: () => true,
-        console,
+        io: () => socket,
+        window: { location },
+        location,
+        sessionStorage: {
+            getItem: (key) => storage.get(key),
+            setItem: (key, value) => storage.set(key, value),
+            removeItem: (key) => storage.delete(key),
+        },
         document: {
             addEventListener() {},
-            getElementById: (id) => {
-                if (!elements.has(id)) elements.set(id, createElement());
+            getElementById(id) {
+                if (!elements.has(id)) {
+                    elements.set(id, {
+                        classList: { add() {}, remove() {} },
+                        className: "",
+                        disabled: false,
+                        textContent: "",
+                    });
+                }
                 return elements.get(id);
             },
         },
+        alert: (message) => alerts.push(message),
+        confirm: () => true,
+        console,
         setInterval() {},
-        setTimeout,
-        clearTimeout,
-        socket,
-        window: {
-            backToQuiz: () => { closeCount += 1; },
+        setTimeout(callback, delay) {
+            const id = Symbol();
+            timers.set(id, { callback, delay });
+            return id;
         },
+        clearTimeout: (id) => timers.delete(id),
     };
-
-    vm.runInNewContext(fs.readFileSync(sourcePath, "utf8"), context);
-
+    vm.createContext(context);
+    for (const file of ["shared/scripts/admin-session.js", "admin-panel/admin-panel.js"]) {
+        vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
+    }
     return {
-        closeCount: () => closeCount,
-        context,
-        elements,
-        emitted,
-        publishStatus: (status) => {
-            for (const handler of listeners.get("robot-isActive") || []) {
-                handler(status);
-            }
+        context, emitted, location, storage, timers, alerts,
+        publish(name, data) {
+            for (const handler of [...(listeners.get(name) || [])]) handler(data);
         },
     };
 }
 
-test("delayed activation ignores inactive status and closes admin after confirmation", async () => {
-    const panel = loadAdminPanel();
-    panel.publishStatus(false);
+for (const previous of [false, true]) {
+    test(`status change from ${previous} closes admin before redirect`, async () => {
+        const panel = loadPanel();
+        panel.publish("connect");
+        assert.deepEqual(panel.emitted[0].slice(0, 2), ["admin-panel-open", "test-token"]);
+        panel.publish("robot-isActive", previous);
+        const toggle = panel.context.toggleRobotPower();
+        assert.deepEqual(panel.emitted.at(-1), ["robot-activeButtonToggled", !previous]);
+        panel.publish("robot-isActive", !previous);
+        await toggle;
 
-    let settled = false;
-    const toggle = panel.context.toggleRobotPower().finally(() => {
-        settled = true;
+        const close = panel.emitted.find(([event]) => event === "admin-panel-closed");
+        assert.equal(close[1], "test-token");
+        assert.equal(panel.location.href, "admin-panel/");
+        close[2]();
+        assert.equal(panel.location.href, "../");
+        assert.equal(panel.storage.has("adminToken"), false);
     });
+}
 
-    assert.deepEqual(panel.emitted.at(-1), ["robot-activeButtonToggled", true]);
-    panel.publishStatus(false);
-    await Promise.resolve();
-
-    assert.equal(settled, false);
-    assert.equal(panel.closeCount(), 0);
-    assert.equal(
-        panel.elements.get("powerToggleSubText").textContent,
-        "Wachten op activiteitsbevestiging...",
-    );
-
-    panel.publishStatus(true);
+test("unchanged status keeps the admin panel open", async () => {
+    const panel = loadPanel();
+    panel.publish("robot-isActive", false);
+    const toggle = panel.context.toggleRobotPower();
+    panel.publish("robot-isActive", false);
     await toggle;
+    assert.equal(panel.emitted.some(([event]) => event === "admin-panel-closed"), false);
+    assert.equal(panel.location.href, "admin-panel/");
+});
 
-    assert.equal(panel.closeCount(), 1);
+test("timeout keeps the admin panel open", async () => {
+    const panel = loadPanel();
+    panel.publish("robot-isActive", false);
+    const toggle = panel.context.toggleRobotPower();
+    const timeout = [...panel.timers.values()].find((timer) => timer.delay === 5000);
+    timeout.callback();
+    await toggle;
+    assert.equal(panel.alerts.length, 1);
+    assert.equal(panel.emitted.some(([event]) => event === "admin-panel-closed"), false);
+    assert.equal(panel.location.href, "admin-panel/");
 });

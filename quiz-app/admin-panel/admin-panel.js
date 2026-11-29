@@ -1,22 +1,8 @@
 let robotActive = null;
-let pendingRobotStatus = null;
-const ROBOT_STATUS_CONFIRM_TIMEOUT_MS = 35000;
 
 socket.on("robot-isActive", (data) => {
     robotActive = data;
     updatePowerButtonUI();
-
-    if (pendingRobotStatus !== null && data !== pendingRobotStatus) {
-        const subtext = document.getElementById("powerToggleSubText");
-        subtext.textContent = pendingRobotStatus
-            ? "Wachten op activiteitsbevestiging..."
-            : "Wachten op bevestiging dat de robot is uitgeschakeld...";
-        return;
-    }
-
-    if (data === pendingRobotStatus) {
-        pendingRobotStatus = null;
-    }
 });
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -71,43 +57,6 @@ function updatePowerButtonUI(UIRobotActive = robotActive) {
     }
 }
 
-function waitForRobotStatus(expectedStatus) {
-    return new Promise((resolve, reject) => {
-        let settled = false;
-        const finish = (callback, value) => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(askTimer);
-            clearTimeout(timeoutTimer);
-            socket.off("robot-isActive", responseHandler);
-            callback(value);
-        };
-
-        const responseHandler = (data) => {
-            if (data === expectedStatus) {
-                finish(resolve, data);
-            }
-        };
-
-        const askTimer = setTimeout(() => {
-            socket.emit("robot-askIsActive");
-        }, 1000);
-        const timeoutTimer = setTimeout(() => {
-            finish(
-                reject,
-                new Error("Robotstatus niet op tijd bevestigd."),
-            );
-        }, ROBOT_STATUS_CONFIRM_TIMEOUT_MS);
-
-        socket.on("robot-isActive", responseHandler);
-        try {
-            socket.emit("robot-activeButtonToggled", expectedStatus);
-        } catch (error) {
-            finish(reject, error);
-        }
-    });
-}
-
 async function toggleRobotPower() {
     const btn = document.getElementById("powerToggleBtn");
     
@@ -121,25 +70,53 @@ async function toggleRobotPower() {
     btn.disabled = true;
     const previousStatus = robotActive;
     const expectedStatus = !robotActive;
-    pendingRobotStatus = expectedStatus;
-    
+
     updatePowerButtonUI(expectedStatus); // Optimistische UI update (we doen alsof het al gelukt is)
     
     try {
-        const newActualStatus = await waitForRobotStatus(expectedStatus);
+        // Wacht op het resultaat van de robot
+        const newActualStatus = await new Promise((resolve, reject) => {
+
+            // Timer 1: Vraag na 1 seconde de status nog eens expliciet op
+            const askTimer = setTimeout(() => {
+                socket.emit("robot-askIsActive");
+            }, 1000);
+
+            // Timer 2: Na 2,5 seconde stopt het wachten in een error
+            const timeoutTimer = setTimeout(() => {
+                socket.off("robot-isActive", responseHandler); // Verwijder de eenmalige luisteraar
+                reject(new Error("timeout"));
+            }, 5000);
+
+            // De handler die de data opvangt
+            const responseHandler = (data) => {
+                clearTimeout(askTimer);
+                clearTimeout(timeoutTimer);
+                resolve(data); // Geef de ontvangen data terug aan de Promise
+            };
+
+            socket.once("robot-isActive", responseHandler); // Gebruik .once zodat deze specifieke handler maar 1x reageert
+
+            // Verstuur het initiele commando
+            socket.emit("robot-activeButtonToggled", expectedStatus);
+        });
+
+        // -- Als de code hier komt, is de Promise succesvol afgerond! --
         robotActive = newActualStatus;
-        window.backToQuiz();
-    } catch (error) {
-        pendingRobotStatus = null;
-        alert(
-            "De robot heeft de gevraagde status niet bevestigd. "
-            + "Controleer de robotstatus en lokalisatie; het adminpaneel blijft open.",
-        );
-        if (robotActive === null) {
-            robotActive = previousStatus;
+
+        if (previousStatus !== robotActive) {
+            window.backToQuiz(); // Succesvolle status-wissel
+        } else {
+            updatePowerButtonUI(); // UI synchroniseren met ware status
         }
-        updatePowerButtonUI();
+
+    } catch (error) {
+        // -- Als de code hier komt, was er een timeout --
+        alert("Er was een probleem met de verbinding, probeer het opnieuw.");
+        robotActive = previousStatus; // Zet lokale variabele terug
+        updatePowerButtonUI(); // Herstel de foutieve optimistische UI
     } finally {
+        // -- Dit wordt altijd uitgevoerd, succes of falen --
         btn.disabled = false;
     }
 }
