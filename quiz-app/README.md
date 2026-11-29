@@ -457,7 +457,10 @@ node server.js
 
 When activating the robot in the admin panel, the activation request is sent
 and the panel closes without waiting for localization confirmation. If
-localization fails, the robot remains inactive.
+localization fails, the robot remains inactive. The quiz screen shows "Even
+geduld" instead of a previously saved sleep screen while waiting for the
+robot's next screen, for at most 35 seconds; errors remain visible. If no
+new screen arrives in time, the current robot screen is requested again.
 
 ### Running as a Service (Systemd)
 

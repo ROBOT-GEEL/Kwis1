@@ -84,9 +84,12 @@ window.restoreAdminSessionAfterFailedReboot = function() {
 };
 
 // Make the disconnect function available globally for the "Back to quiz" buttons
-window.backToQuiz = async function() {
+window.backToQuiz = async function(activationRequested = false) {
     socket.emit("admin-panel-closed", adminToken, () => {
         sessionStorage.removeItem("adminToken"); // Clean up
+        if (activationRequested === true) {
+            sessionStorage.setItem("activationRequestedAt", String(Date.now()));
+        }
         console.log("Closing admin panel intentionally");
         location.href = '../';
     });

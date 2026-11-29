@@ -10,25 +10,55 @@
 // SOCKET LISTENERS
 // ==========================================
 
+const activationWaitMs = 35000;
+const activationRequestedAt = Number(sessionStorage.getItem("activationRequestedAt"));
+const activationWaitElapsed = Date.now() - activationRequestedAt;
+let activationWaitTimer = null;
+let awaitingActivationScreen = activationRequestedAt > 0
+    && activationWaitElapsed >= 0
+    && activationWaitElapsed < activationWaitMs;
+
+function endActivationScreenWait() {
+    awaitingActivationScreen = false;
+    sessionStorage.removeItem("activationRequestedAt");
+    clearTimeout(activationWaitTimer);
+    activationWaitTimer = null;
+}
+
+if (awaitingActivationScreen) {
+    activationWaitTimer = setTimeout(() => {
+        endActivationScreenWait();
+        console.warn("Wachten op het activatiescherm verlopen; robotstatus opnieuw opvragen.");
+        socket.emit("robot-askScreen");
+    }, activationWaitMs - activationWaitElapsed);
+} else {
+    sessionStorage.removeItem("activationRequestedAt");
+}
+
 socket.on('robot-startup', () => { 
+    endActivationScreenWait();
     changeScreen('robot-startup-screen'); 
 });
 
 socket.on('robot-lost-charging', () => { 
+    endActivationScreenWait();
     changeScreen('robot-lost-charging'); 
 });
 
 socket.on('robot-explore', () => { 
     if (awaitingFollowRobot) return;
+    endActivationScreenWait();
     changeScreen('start-screen');
 });
 
 socket.on('robot-arrived-at-visitors', () => { 
     if (awaitingFollowRobot) return;
+    endActivationScreenWait();
     changeScreen('start-screen');
 });
 
 socket.on('robot-arrived-at-quiz-location', async () => { 
+    endActivationScreenWait();
     setAwaitingFollowRobot(false);
     console.log('Robot has arrived at the quiz location!');
     try {
@@ -40,6 +70,7 @@ socket.on('robot-arrived-at-quiz-location', async () => {
 });
 
 socket.on('robot-go-charge', () => { 
+    endActivationScreenWait();
     changeScreen('robot-go-charge-screen'); 
 });
 
@@ -48,34 +79,41 @@ socket.on('admin-panel-open', () => {
 });
 
 socket.on('robot-docking', () => { 
+    endActivationScreenWait();
     console.log('Docking ontvangen');
     changeScreen('robot-docking-screen');
 });
 
 socket.on('robot-charging', () => { 
+    if (awaitingActivationScreen) return;
     changeScreen('robot-charging-screen'); 
 });
 
 socket.on('robot-error-drive', () => { 
+    endActivationScreenWait();
     changeScreen('error-screen');
     document.querySelector('#error-container').innerHTML = `<h1>Hugoo is verdwaald...</h1><p>Open het admin-paneel, ga naar diagnose en volg daar de verdwaaldprocedure.</p>`;
 });
 
 socket.on('robot-error-charge', () => { 
+    endActivationScreenWait();
     changeScreen('error-screen');
     document.querySelector('#error-container').innerHTML = `<h1>Hugoo kan het laadstation niet vinden.</h1><p>Open het admin-paneel, ga naar diagnose en volg daar de rebootprocedure.</p>`;
 });
 
 socket.on('robot-disconnected', () => { 
+    endActivationScreenWait();
     changeScreen('error-screen');
     document.querySelector('#error-container').innerHTML = `<h1>De verbinding met het besturingssysteem is verloren gegaan.</h1><p>Even geduld aub...</p>`;
 });
 
 socket.on('robot-connected', () => { 
+    endActivationScreenWait();
     changeScreen('robot-startup-screen'); 
 });
 
 socket.on('follow-robot-screen', () => { 
+    endActivationScreenWait();
     setAwaitingFollowRobot(false);
     changeScreen('follow-robot-screen'); 
 });

@@ -69,7 +69,7 @@ async function toggleRobotPower() {
         }
         btn.disabled = true;
         socket.emit("robot-activeButtonToggled", true);
-        window.backToQuiz();
+        window.backToQuiz(true);
         return;
     }
 

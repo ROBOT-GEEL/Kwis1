@@ -95,6 +95,7 @@ test("activation closes admin immediately without waiting for robot status", asy
         close[2]();
         assert.equal(panel.location.href, "../");
         assert.equal(panel.storage.has("adminToken"), false);
+        assert.ok(Number(panel.storage.get("activationRequestedAt")) > 0);
 });
 
 test("activation without server connection leaves the admin panel open", async () => {
@@ -120,6 +121,7 @@ test("deactivation closes admin after confirmation", async () => {
     assert.equal(close[0], "admin-panel-closed");
     close[2]();
     assert.equal(panel.location.href, "../");
+    assert.equal(panel.storage.has("activationRequestedAt"), false);
 });
 
 test("unchanged deactivation status keeps the admin panel open", async () => {
