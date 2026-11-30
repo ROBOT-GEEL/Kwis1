@@ -101,10 +101,40 @@ socket.on('robot-error-charge', () => {
     document.querySelector('#error-container').innerHTML = `<h1>Hugoo kan het laadstation niet vinden.</h1><p>Open het admin-paneel, ga naar diagnose en volg daar de rebootprocedure.</p>`;
 });
 
-socket.on('robot-error-undock', () => { 
+let undockWarningId = null;
+const undockWarning = document.getElementById('undock-warning');
+const undockWarningClose = document.getElementById('undock-warning-close');
+const undockWarningStatus = document.getElementById('undock-warning-status');
+
+function requestUndockWarning() {
+    socket.emit('robot-undock-warning-request');
+}
+
+socket.on('connect', requestUndockWarning);
+if (socket.connected) requestUndockWarning();
+
+socket.on('robot-error-undock', (warningId) => {
+    undockWarningId = warningId;
     endActivationScreenWait();
-    changeScreen('error-screen');
-    document.querySelector('#error-container').innerHTML = `<h1>Hugoo kan niet vertrekken.</h1><p>Controleer de NOODSTOPPEN (groen randje moet zichtbaar zijn op beide knoppen). Activeer Hugoo dan opnieuw via het Admin Paneel.</p>`;
+    undockWarning.hidden = false;
+    undockWarningStatus.textContent = '';
+    undockWarningClose.focus();
+});
+
+undockWarningClose.addEventListener('click', () => {
+    if (!socket.connected) {
+        undockWarningStatus.textContent = 'Geen verbinding. Probeer opnieuw zodra de verbinding hersteld is.';
+        return;
+    }
+    const warningId = undockWarningId;
+    socket.timeout(5000).emit('robot-undock-warning-dismiss', warningId, (err, result) => {
+        if (err || !result?.dismissed) {
+            undockWarningStatus.textContent = 'Sluiten niet bevestigd. Probeer opnieuw.';
+        } else if (undockWarningId === warningId) {
+            undockWarning.hidden = true;
+            undockWarningId = null;
+        }
+    });
 });
 
 socket.on('robot-disconnected', () => { 

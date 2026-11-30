@@ -12,6 +12,8 @@ export function registerSocketHandlers(io) {
   let adminLoginOpen = false;
   let adminLoginSocketId = null;
   let robotRebootLock = false;
+  let undockWarningId = 0;
+  let pendingUndockWarning = null;
 
   let orinNanoRobotId = null;
 
@@ -91,6 +93,21 @@ export function registerSocketHandlers(io) {
         sendRobotScreenState();
         //io.emit("time-updated", new Date().toISOString());
         socket.broadcast.emit("robot-connected");
+      }
+    });
+
+    socket.on("robot-undock-warning-request", () => {
+      if (pendingUndockWarning !== null) {
+        socket.emit("robot-error-undock", pendingUndockWarning);
+      }
+    });
+
+    socket.on("robot-undock-warning-dismiss", (warningId, callback) => {
+      if (warningId === pendingUndockWarning) {
+        pendingUndockWarning = null;
+      }
+      if (typeof callback === "function") {
+        callback({ dismissed: pendingUndockWarning === null });
       }
     });
 
@@ -219,7 +236,12 @@ export function registerSocketHandlers(io) {
         if (event !== "robot-bumper-status") {
           console.log(event, data || "");
         }
-        socket.broadcast.emit(event, data);
+        if (event === "robot-error-undock") {
+          pendingUndockWarning = ++undockWarningId;
+          socket.broadcast.emit(event, pendingUndockWarning);
+        } else {
+          socket.broadcast.emit(event, data);
+        }
 
         if (event === "drive-to-quiz-location") {
           socket.broadcast.emit("drive_to_quiz_location");

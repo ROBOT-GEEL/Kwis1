@@ -89,6 +89,51 @@ h1, h1 > *, h1 * {
     height: var(--screen-height);
 }
 
+#undock-warning:not([hidden]) {
+    position: fixed;
+    inset: 0;
+    z-index: 1000000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    background: rgba(0, 0, 0, 0.8);
+}
+
+.undock-warning-content {
+    width: min(90vw, 1100px);
+    max-height: 90vh;
+    overflow: auto;
+    padding: 2.5rem;
+    border: 5px solid white;
+    border-radius: 1rem;
+    background: #b00020;
+    color: white;
+    text-align: center;
+    font-size: clamp(1.5rem, 3vw, 3rem);
+}
+
+.undock-warning-content h1 {
+    color: white;
+    font-size: 1.4em;
+    margin-bottom: 1rem;
+}
+
+.undock-warning-content button {
+    margin-top: 2rem;
+    padding: 0.5em 1.5em;
+    border: 0;
+    border-radius: 0.4rem;
+    background: white;
+    color: #860018;
+    font-weight: bold;
+}
+
+#undock-warning-status {
+    font-size: 0.65em;
+    margin-top: 0.5rem;
+}
+
 /* ==========================================================================
    3. SHARED SCREEN LAYOUTS (Grouping identical center-aligned containers)
    ========================================================================== */

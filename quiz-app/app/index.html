@@ -67,6 +67,15 @@
             <button data-lang-key="ERROR_CLOSE" id="error-close">Terug naar het startscherm</button>
         </dialog>
 
+        <div id="undock-warning" role="alertdialog" aria-modal="true" aria-labelledby="undock-warning-title" aria-describedby="undock-warning-message" hidden>
+            <div class="undock-warning-content">
+                <h1 id="undock-warning-title">Hugoo kan niet vertrekken.</h1>
+                <p id="undock-warning-message">Controleer de NOODSTOPPEN (groen randje moet zichtbaar zijn op beide knoppen). Activeer Hugoo dan opnieuw via het Admin Paneel.</p>
+                <button id="undock-warning-close" type="button">Sluiten</button>
+                <p id="undock-warning-status" role="status"></p>
+            </div>
+        </div>
+
         <div id="bumper-alert" style="display: none;">
             <p id="bumper-alert-text" data-lang-key="BUMPER_ALERT">BUMPER_ALERT</p>
             
