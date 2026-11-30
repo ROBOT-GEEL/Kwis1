@@ -54,7 +54,7 @@ test("activation keeps even geduld until the next robot screen", () => {
 });
 
 test("failure screens remain visible during activation", () => {
-    for (const event of ["robot-error-drive", "robot-error-charge", "robot-disconnected"]) {
+    for (const event of ["robot-error-drive", "robot-error-charge", "robot-error-undock", "robot-disconnected"]) {
         const screen = loadScreen();
         screen.publish(event);
         assert.deepEqual(screen.screens, ["error-screen"]);

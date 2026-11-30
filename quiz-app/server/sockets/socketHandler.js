@@ -199,6 +199,7 @@ export function registerSocketHandlers(io) {
       "robot-charging",
       "robot-error-drive",
       "robot-error-charge",
+      "robot-error-undock",
       "robot-disconnected",
       "robot-reboot",
       "robot-lost-charging",

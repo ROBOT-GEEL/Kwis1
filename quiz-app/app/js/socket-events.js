@@ -101,6 +101,12 @@ socket.on('robot-error-charge', () => {
     document.querySelector('#error-container').innerHTML = `<h1>Hugoo kan het laadstation niet vinden.</h1><p>Open het admin-paneel, ga naar diagnose en volg daar de rebootprocedure.</p>`;
 });
 
+socket.on('robot-error-undock', () => { 
+    endActivationScreenWait();
+    changeScreen('error-screen');
+    document.querySelector('#error-container').innerHTML = `<h1>Hugoo kan niet vertrekken.</h1><p>Controleer de NOODSTOPPEN (groen randje moet zichtbaar zijn op beide knoppen). Activeer Hugoo dan opnieuw via het Admin Paneel.</p>`;
+});
+
 socket.on('robot-disconnected', () => { 
     endActivationScreenWait();
     changeScreen('error-screen');
